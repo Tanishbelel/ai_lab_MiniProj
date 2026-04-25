@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block page_title %}AI Insights{% endblock %}
+{% block page_subtitle %}Optimization & Routing Intelligence{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="split-layout">
+  
+  <div class="insights-left">
+    <div class="card insight-card">
+      <div class="insight-header">
+        <div class="insight-icon">🔄</div>
+        <h3>Relocation Recommendations</h3>
+      </div>
+      <p class="text-muted">AI-driven instructions for drivers to balance the network.</p>
+      
+      <ul class="relocation-list" id="relocations">
+        <!-- Filled by JS -->
+      </ul>
+    </div>
+    
+    <div class="card bg-black text-white mt-4" style="padding: 24px;">
+      <h3 style="color: white; margin-bottom: 12px;">Why Relocate?</h3>
+      <p style="color: #a3a3a3; font-size: 14px; line-height: 1.6;">
+        Our AI detects oversupplied zones (driver idle time &gt; 15 mins) and 
+        high-demand zones (wait time &gt; 8 mins). By directing supply to 
+        demand, we reduce ETAs for riders and maximize earnings for drivers.
+      </p>
+    </div>
+  </div>
+  
+  <div class="insights-right">
+    <div class="card chart-card">
+      <div class="card-header">
+        <h3>Pricing Impact Analysis</h3>
+        <p class="text-muted text-sm" style="margin-top: 4px;">Standard Fare vs Dynamic Fare</p>
+      </div>
+      <div class="chart-container" style="height: 350px;">
+        <canvas id="fareComparisonChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    fetch('/api/chart_data')
+      .then(r => r.json())
+      .then(data => {
+        
+        // 1. Relocations
+        const relList = document.getElementById('relocations');
+        if (data.relocation_recommendations.length > 0) {
+          data.relocation_recommendations.forEach(r => {
+            const li = document.createElement('li');
+            li.className = 'reloc-item';
+            li.innerHTML = `
+              <div class="reloc-route">
+                <span class="badge badge-warning">${r.from}</span>
+                <span class="arrow">→</span>
+                <span class="badge badge-danger">${r.to}</span>
+              </div>
+              <div class="reloc-action">
+                Move ${r.count} drivers
+              </div>
+            `;
+            relList.appendChild(li);
+          });
+        } else {
+          relList.innerHTML = '<li class="p-3 text-center text-muted">Network is perfectly balanced. No relocations needed.</li>';
+        }
+
+        // 2. Chart
+        const ctx = document.getElementById('fareComparisonChart').getContext('2d');
+        new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: data.fare_comparison.labels,
+            datasets: [
+              {
+                label: 'Dynamic/Surge Fare (₹)',
+                data: data.fare_comparison.final_fares,
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4
+              },
+              {
+                label: 'Standard Fare (₹)',
+                data: data.fare_comparison.base_fares,
+                borderColor: '#6b7280',
+                borderDash: [5, 5],
+                borderWidth: 2,
+                fill: false,
+                tension: 0.4
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+              mode: 'index',
+              intersect: false,
+            },
+            scales: {
+              y: { beginAtZero: true, title: {display: true, text: 'Fare (₹)'} }
+            }
+          }
+        });
+      });
+  });
+</script>
+{% endblock %}

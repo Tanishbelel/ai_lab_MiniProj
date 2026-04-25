@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block page_title %}Demand Heatmap{% endblock %}
+{% block page_subtitle %}Live demand vs supply tracking across zones{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="card mb-4 table-card">
+  <h3>Live Zone Telemetry</h3>
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Zone</th>
+          <th>Demand</th>
+          <th>Supply (Drivers)</th>
+          <th>D:S Ratio</th>
+          <th>Status</th>
+          <th>Active Surge</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for z in zone_stats %}
+        <tr>
+          <td style="font-weight: 500;">{{ z.zone }}</td>
+          <td>{{ z.demand }}</td>
+          <td>{{ z.supply }}</td>
+          <td>{{ z.ds_ratio }}x</td>
+          <td>
+            <span class="badge {% if z.status == 'High Demand' %}badge-danger{% elif z.status == 'Balanced' %}badge-success{% else %}badge-warning{% endif %}">
+              {{ z.status }}
+            </span>
+          </td>
+          <td>
+            <span style="font-weight: 600; color: {% if z.surge >= 2.0 %}#d32f2f{% elif z.surge >= 1.5 %}#f57c00{% else %}#10b981{% endif %}">
+              {{ z.surge }}x
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="charts-grid">
+  <div class="card chart-card">
+    <div class="card-header">
+      <h3>Demand vs Supply by Zone</h3>
+    </div>
+    <div class="chart-container">
+      <canvas id="demandSupplyChart"></canvas>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    fetch('/api/chart_data')
+      .then(r => r.json())
+      .then(data => {
+        const ctx = document.getElementById('demandSupplyChart').getContext('2d');
+        new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: data.demand_supply.labels,
+            datasets: [
+              {
+                label: 'Demand (Requests)',
+                data: data.demand_supply.demand,
+                backgroundColor: '#000000',
+                borderRadius: {topLeft: 4, topRight: 4}
+              },
+              {
+                label: 'Supply (Drivers)',
+                data: data.demand_supply.supply,
+                backgroundColor: '#10b981',
+                borderRadius: {topLeft: 4, topRight: 4}
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+              mode: 'index',
+              intersect: false,
+            },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#f3f4f6' } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      });
+  });
+</script>
+{% endblock %}

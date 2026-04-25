@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Uber AI – Dynamic Pricing{% endblock %}</title>
+  <meta name="description" content="AI-powered dynamic pricing and demand-supply optimization case study inspired by Uber's pricing engine." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% block head %}{% endblock %}
+</head>
+<body>
+
+  <!-- ── Sidebar Navigation ─────────────────────── -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <span class="brand-icon">🚗</span>
+      <div class="brand-text">
+        <span class="brand-name">RideAI</span>
+        <span class="brand-sub">Dynamic Pricing Engine</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a href="/ride"      class="nav-item nav-book {% if request.path == '/ride'      %}active{% endif %}" id="nav-ride">
+        <span class="nav-icon">📍</span> Book a Ride
+      </a>
+      <a href="/rides"     class="nav-item nav-myrides {% if request.path == '/rides'     %}active{% endif %}" id="nav-rides">
+        <span class="nav-icon">📋</span> My Rides
+      </a>
+      <div class="nav-divider"></div>
+      <a href="/"         class="nav-item {% if request.path == '/'         %}active{% endif %}" id="nav-dashboard">
+        <span class="nav-icon">⬛</span> Dashboard
+      </a>
+      <a href="/predict"  class="nav-item {% if request.path == '/predict'  %}active{% endif %}" id="nav-predict">
+        <span class="nav-icon">🧠</span> Predict Fare
+      </a>
+      <a href="/demand"   class="nav-item {% if request.path == '/demand'   %}active{% endif %}" id="nav-demand">
+        <span class="nav-icon">📊</span> Demand Heatmap
+      </a>
+      <a href="/insights" class="nav-item {% if request.path == '/insights' %}active{% endif %}" id="nav-insights">
+        <span class="nav-icon">💡</span> AI Insights
+      </a>
+      <a href="/about"    class="nav-item {% if request.path == '/about'    %}active{% endif %}" id="nav-about">
+        <span class="nav-icon">📘</span> About
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-status">
+        <span class="status-dot"></span>
+        <span class="status-text">Model Active</span>
+      </div>
+      <p class="sidebar-credit">Uber AI · Case Study</p>
+    </div>
+  </aside>
+
+  <!-- ── Mobile hamburger ───────────────────────── -->
+  <button class="hamburger" id="hamburger" aria-label="Toggle navigation">
+    <span></span><span></span><span></span>
+  </button>
+
+  <!-- ── Main content area ─────────────────────── -->
+  <main class="main-content" id="main-content">
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <h1 class="page-title">{% block page_title %}Dashboard{% endblock %}</h1>
+        <p class="page-subtitle">{% block page_subtitle %}Real-time pricing intelligence{% endblock %}</p>
+      </div>
+      <div class="top-bar-right">
+        <div class="live-badge">
+          <span class="live-dot"></span> LIVE
+        </div>
+        <div class="time-display" id="clock"></div>
+      </div>
+    </header>
+
+    <div class="content-area">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <!-- ── Overlay for mobile ─────────────────────── -->
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

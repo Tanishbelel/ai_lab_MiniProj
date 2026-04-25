@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Live Network Status & Key Metrics{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="card kpi-card">
+    <div class="kpi-icon">📱</div>
+    <div class="kpi-content">
+      <div class="kpi-label">Total Requests</div>
+      <div class="kpi-value" id="kpi-demand">{{ kpis.total_requests }}</div>
+    </div>
+  </div>
+  
+  <div class="card kpi-card">
+    <div class="kpi-icon">🚗</div>
+    <div class="kpi-content">
+      <div class="kpi-label">Available Drivers</div>
+      <div class="kpi-value" id="kpi-supply">{{ kpis.available_drivers }}</div>
+    </div>
+  </div>
+  
+  <div class="card kpi-card">
+    <div class="kpi-icon">⚡</div>
+    <div class="kpi-content">
+      <div class="kpi-label">Avg Surge M.</div>
+      <div class="kpi-value">{{ kpis.avg_surge }}x</div>
+    </div>
+  </div>
+  
+  <div class="card kpi-card">
+    <div class="kpi-icon">⏱️</div>
+    <div class="kpi-content">
+      <div class="kpi-label">Avg Wait Time</div>
+      <div class="kpi-value">{{ kpis.avg_wait_min }} min</div>
+    </div>
+  </div>
+</div>
+
+<div class="dashboard-secondary">
+  <div class="card dark-card max-surge-card">
+    <h3>Network Alert</h3>
+    <div class="alert-content">
+      <div class="alert-zone">{{ kpis.max_surge_zone }}</div>
+      <div class="alert-details">
+        <span class="alert-value">{{ kpis.max_surge_val }}x</span>
+        <span class="alert-label">Highest Surge Currently Active</span>
+      </div>
+    </div>
+    <p class="alert-subtext">Currently experiencing peak demand compared to driver availability.</p>
+  </div>
+  
+  <div class="card summary-card">
+    <h3>System Status</h3>
+    <ul class="status-list">
+      <li>
+        <span class="status-label">Overall Demand Level</span>
+        <span class="status-badge {% if kpis.demand_level == 'High' %}badge-danger{% elif kpis.demand_level == 'Moderate' %}badge-warning{% else %}badge-success{% endif %}">
+          {{ kpis.demand_level }}
+        </span>
+      </li>
+      <li>
+        <span class="status-label">High Demand Zones</span>
+        <span class="status-value">{{ kpis.high_demand_count }} / {{ zone_stats|length }}</span>
+      </li>
+      <li>
+        <span class="status-label">Pricing Engine</span>
+        <span class="status-badge badge-success">ML Active</span>
+      </li>
+    </ul>
+  </div>
+</div>
+
+<div class="charts-grid mt-4">
+  <div class="card chart-card">
+    <div class="card-header">
+      <h3>Active Surge by Zone</h3>
+    </div>
+    <div class="chart-container">
+      <canvas id="surgeChart"></canvas>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    fetch('/api/chart_data')
+      .then(r => r.json())
+      .then(data => {
+        const ctx = document.getElementById('surgeChart').getContext('2d');
+        new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: data.surge_by_zone.labels,
+            datasets: [{
+              label: 'Surge Multiplier',
+              data: data.surge_by_zone.surges,
+              backgroundColor: data.surge_by_zone.surges.map(s => 
+                s >= 2.0 ? '#d32f2f' : (s >= 1.5 ? '#f57c00' : '#10b981')
+              ),
+              borderRadius: 4,
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: {
+                beginAtZero: true,
+                min: 1.0,
+                title: { display: true, text: 'Multiplier (x)', color: '#6b7280' },
+                grid: { color: '#f3f4f6' }
+              },
+              x: {
+                grid: { display: false }
+              }
+            },
+            plugins: {
+              legend: { display: false }
+            }
+          }
+        });
+      });
+  });
+</script>
+{% endblock %}

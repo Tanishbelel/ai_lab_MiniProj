@@ -1,0 +1,656 @@
+{% extends "base.html" %}
+
+{% block page_title %}Book a Ride{% endblock %}
+{% block page_subtitle %}Click the map to set pickup & drop — AI matches your driver instantly{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block content %}
+
+<!-- Step Indicator -->
+<div class="ride-steps" id="ride-steps">
+  <div class="ride-step active" id="step-1">
+    <div class="step-circle">1</div>
+    <span>Set Pickup</span>
+  </div>
+  <div class="step-connector"></div>
+  <div class="ride-step" id="step-2">
+    <div class="step-circle">2</div>
+    <span>Set Drop</span>
+  </div>
+  <div class="step-connector"></div>
+  <div class="ride-step" id="step-3">
+    <div class="step-circle">3</div>
+    <span>Choose Ride</span>
+  </div>
+</div>
+
+<!-- Main Layout -->
+<div class="ride-layout">
+
+  <!-- ── LEFT: Map Panel ───────────────────────── -->
+  <div class="map-panel">
+    <div id="ride-map"></div>
+
+    <!-- Map hint overlay -->
+    <div class="map-hint" id="map-hint">
+      <div class="map-hint-icon">📍</div>
+      <div class="map-hint-text">
+        <strong id="hint-title">Click to set Pickup location</strong>
+        <span id="hint-sub">Tap anywhere on the map</span>
+      </div>
+    </div>
+
+    <!-- Reset button -->
+    <button class="map-reset-btn" id="reset-btn" onclick="resetRide()" title="Reset">↺ Reset</button>
+  </div>
+
+  <!-- ── RIGHT: Booking Panel ───────────────────── -->
+  <div class="booking-panel">
+
+    <!-- Step 1: Location cards -->
+    <div id="location-status-panel">
+      <div class="location-card" id="pickup-card">
+        <div class="loc-dot pickup-dot"></div>
+        <div class="loc-info">
+          <span class="loc-label">PICKUP</span>
+          <span class="loc-val" id="pickup-addr">Click map to set pickup</span>
+        </div>
+      </div>
+      <div class="loc-divider">|</div>
+      <div class="location-card" id="drop-card">
+        <div class="loc-dot drop-dot"></div>
+        <div class="loc-info">
+          <span class="loc-label">DROP</span>
+          <span class="loc-val" id="drop-addr">Click map to set drop</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Searching animation -->
+    <div class="searching-box hidden" id="searching-box">
+      <div class="searching-spinner"></div>
+      <div>
+        <div class="searching-title">AI Matching Drivers…</div>
+        <div class="searching-sub">Calculating surge price for your route</div>
+      </div>
+    </div>
+
+    <!-- Ride options -->
+    <div id="ride-options-panel" class="hidden">
+      <div class="route-info" id="route-info"></div>
+      <div class="options-label">Choose your ride</div>
+      <div id="ride-options-list"></div>
+    </div>
+
+    <!-- Idle placeholder -->
+    <div class="idle-placeholder" id="idle-placeholder">
+      <div class="idle-icon">🗺️</div>
+      <h4>Select your route</h4>
+      <p>Click on the map to set your pickup point, then click again to set your destination.</p>
+      <div class="idle-tips">
+        <div class="tip">🤖 AI calculates surge pricing</div>
+        <div class="tip">🚗 Best driver auto-matched</div>
+        <div class="tip">💡 Transparent price breakdown</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── WHY THIS PRICE MODAL ───────────────────── -->
+<div class="modal-backdrop hidden" id="modal-backdrop" onclick="closeModal()"></div>
+<div class="why-modal hidden" id="why-modal">
+  <div class="modal-handle"></div>
+
+  <div class="modal-header">
+    <h3>Price & Driver Breakdown</h3>
+    <button class="modal-close" onclick="closeModal()">✕</button>
+  </div>
+
+  <!-- Fare summary -->
+  <div class="modal-section">
+    <div class="modal-fare-row">
+      <div class="modal-fare-item">
+        <span class="mfi-label">Base Fare</span>
+        <span class="mfi-val" id="modal-base">₹0</span>
+      </div>
+      <div class="modal-fare-item accent">
+        <span class="mfi-label">Surge Multiplier</span>
+        <span class="mfi-val" id="modal-surge">1.0x</span>
+      </div>
+      <div class="modal-fare-item highlight">
+        <span class="mfi-label">Final Fare</span>
+        <span class="mfi-val" id="modal-final">₹0</span>
+      </div>
+    </div>
+
+    <!-- Surge bar -->
+    <div class="surge-bar-wrap">
+      <div class="surge-bar-track">
+        <div class="surge-bar-fill" id="modal-surge-bar"></div>
+      </div>
+      <div class="surge-bar-labels">
+        <span>1.0x Normal</span>
+        <span>2.0x High</span>
+        <span>3.5x Peak</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Method Badge -->
+  <div class="modal-section">
+    <div class="modal-ai-badge" id="modal-method-badge">
+      <span>🧠</span>
+      <div>
+        <div class="modal-ai-name" id="modal-method-name"></div>
+        <div class="modal-ai-conf">Confidence: <strong id="modal-confidence"></strong>%</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Why this price -->
+  <div class="modal-section">
+    <div class="modal-section-title">📈 Why This Price?</div>
+    <ul class="modal-reasons" id="modal-price-reasons"></ul>
+  </div>
+
+  <!-- Why this driver -->
+  <div class="modal-section">
+    <div class="modal-section-title">🚗 Why This Driver?</div>
+    <div class="modal-driver-card" id="modal-driver-card"></div>
+    <ul class="modal-reasons" id="modal-driver-reasons"></ul>
+  </div>
+
+  <button class="modal-book-btn" id="modal-book-btn">Confirm Booking</button>
+</div>
+
+<!-- ── BOOKING CONFIRMED OVERLAY ────────────── -->
+<div class="booking-overlay hidden" id="booking-overlay">
+  <!-- Animated background particles -->
+  <div class="bo-particles" id="bo-particles"></div>
+
+  <div class="bo-card">
+    <!-- Checkmark animation -->
+    <div class="bo-check-wrap">
+      <svg class="bo-checkmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+        <circle class="bo-checkmark-circle" cx="26" cy="26" r="25" fill="none"/>
+        <path  class="bo-checkmark-check"  fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+      </svg>
+    </div>
+
+    <div class="bo-title">Whoo! Ride is Booked! 🎉</div>
+    <div class="bo-sub">Captain is on the way</div>
+
+    <!-- Driver pill -->
+    <div class="bo-driver-pill" id="bo-driver-pill"></div>
+
+    <!-- Details row -->
+    <div class="bo-details" id="bo-details"></div>
+
+    <!-- Actions -->
+    <div class="bo-actions">
+      <button class="bo-btn-secondary" onclick="goToRides()">📋 My Rides</button>
+      <button class="bo-btn-primary"   onclick="bookAnother()">🚗 Book Another</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ═══════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════
+let pickup = null, drop = null;
+let pickupMarker = null, dropMarker = null;
+let routeLine = null;
+let driverMarkers = [];
+let activeOption = null;
+let mapCenter = [19.0760, 72.8777]; // Mumbai centre
+
+// ═══════════════════════════════════════════════
+// Map Init
+// ═══════════════════════════════════════════════
+const map = L.map('ride-map', {
+  center: mapCenter,
+  zoom: 13,
+  zoomControl: true,
+});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO',
+  subdomains: 'abcd',
+  maxZoom: 19,
+}).addTo(map);
+
+// Custom marker icons
+const pickupIcon = L.divIcon({
+  className: '',
+  html: `<div class="custom-marker pickup-marker">
+           <div class="marker-pin"></div>
+           <div class="marker-label">Pickup</div>
+         </div>`,
+  iconSize: [60, 52],
+  iconAnchor: [30, 48],
+});
+const dropIcon = L.divIcon({
+  className: '',
+  html: `<div class="custom-marker drop-marker">
+           <div class="marker-pin"></div>
+           <div class="marker-label">Drop</div>
+         </div>`,
+  iconSize: [60, 52],
+  iconAnchor: [30, 48],
+});
+const carIcon = L.divIcon({
+  className: '',
+  html: `<div class="car-marker">🚗</div>`,
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
+});
+
+// ═══════════════════════════════════════════════
+// Map Click Handler
+// ═══════════════════════════════════════════════
+map.on('click', async (e) => {
+  const { lat, lng } = e.latlng;
+
+  if (!pickup) {
+    // Set pickup
+    pickup = { lat, lng };
+    if (pickupMarker) map.removeLayer(pickupMarker);
+    pickupMarker = L.marker([lat, lng], { icon: pickupIcon }).addTo(map);
+
+    document.getElementById('pickup-addr').textContent =
+      `${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E`;
+    document.getElementById('pickup-card').classList.add('filled');
+
+    setStep(2);
+    setHint('Click to set Drop location', 'Choose your destination');
+    loadAmbientDrivers(lat, lng);
+
+  } else if (!drop) {
+    // Set drop
+    drop = { lat, lng };
+    if (dropMarker) map.removeLayer(dropMarker);
+    dropMarker = L.marker([lat, lng], { icon: dropIcon }).addTo(map);
+
+    document.getElementById('drop-addr').textContent =
+      `${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E`;
+    document.getElementById('drop-card').classList.add('filled');
+
+    // Draw straight route line
+    drawRoute();
+    setStep(3);
+    setHint('Route set!', 'Fetching ride options…');
+
+    // Fetch ride options
+    await fetchRideOptions();
+  }
+});
+
+// ═══════════════════════════════════════════════
+// Draw route line
+// ═══════════════════════════════════════════════
+function drawRoute() {
+  if (routeLine) map.removeLayer(routeLine);
+  routeLine = L.polyline(
+    [[pickup.lat, pickup.lng], [drop.lat, drop.lng]],
+    { color: '#10b981', weight: 4, dashArray: '8 6', opacity: 0.85 }
+  ).addTo(map);
+  map.fitBounds(routeLine.getBounds(), { padding: [60, 60] });
+}
+
+// ═══════════════════════════════════════════════
+// Ambient driver markers
+// ═══════════════════════════════════════════════
+async function loadAmbientDrivers(lat, lng) {
+  try {
+    const res = await fetch(`/api/drivers?lat=${lat}&lng=${lng}`);
+    const drivers = await res.json();
+    clearDriverMarkers();
+    drivers.forEach(d => {
+      const m = L.marker([d.lat, d.lng], { icon: carIcon }).addTo(map);
+      driverMarkers.push(m);
+    });
+    // Gently animate them
+    animateDrivers();
+  } catch (e) { console.warn('Could not load drivers', e); }
+}
+
+function clearDriverMarkers() {
+  driverMarkers.forEach(m => map.removeLayer(m));
+  driverMarkers = [];
+}
+
+function animateDrivers() {
+  driverMarkers.forEach(m => {
+    const moveDriver = () => {
+      const cur = m.getLatLng();
+      m.setLatLng([
+        cur.lat + (Math.random() - 0.5) * 0.002,
+        cur.lng + (Math.random() - 0.5) * 0.002,
+      ]);
+    };
+    setInterval(moveDriver, 2000 + Math.random() * 1000);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// Fetch ride options from AI API
+// ═══════════════════════════════════════════════
+async function fetchRideOptions() {
+  // Show searching animation
+  document.getElementById('idle-placeholder').classList.add('hidden');
+  document.getElementById('ride-options-panel').classList.add('hidden');
+  document.getElementById('searching-box').classList.remove('hidden');
+
+  try {
+    const res = await fetch('/api/book_ride', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pickup_lat: pickup.lat,
+        pickup_lng: pickup.lng,
+        drop_lat: drop.lat,
+        drop_lng: drop.lng,
+      }),
+    });
+    const data = await res.json();
+
+    // Update nearby drivers on map
+    clearDriverMarkers();
+    data.nearby_drivers.forEach(d => {
+      const m = L.marker([d.lat, d.lng], { icon: carIcon }).addTo(map);
+      driverMarkers.push(m);
+    });
+    animateDrivers();
+
+    // Render ride options
+    renderRideOptions(data);
+
+    // Update hint
+    setHint('Route ready 🎉', `${data.dist_km} km · ${data.zone} → ${data.drop_zone}`);
+
+  } catch (err) {
+    console.error(err);
+    setHint('Error', 'Could not fetch options – check Flask server');
+  } finally {
+    document.getElementById('searching-box').classList.add('hidden');
+  }
+}
+
+// ═══════════════════════════════════════════════
+// Render ride option cards
+// ═══════════════════════════════════════════════
+function renderRideOptions(data) {
+  const panel = document.getElementById('ride-options-panel');
+  const list  = document.getElementById('ride-options-list');
+  const info  = document.getElementById('route-info');
+
+  info.innerHTML = `
+    <span class="ri-badge">📍 ${data.zone}</span>
+    <span class="ri-arrow">→</span>
+    <span class="ri-badge">🏁 ${data.drop_zone}</span>
+    <span class="ri-dist">${data.dist_km} km</span>
+  `;
+
+  list.innerHTML = '';
+  data.ride_options.forEach((opt, idx) => {
+    const surgeClass = opt.surge_mult >= 2.0 ? 'surge-high' :
+                       opt.surge_mult >= 1.5 ? 'surge-med' : 'surge-low';
+    const stars = '★'.repeat(Math.floor(opt.driver.rating)) +
+                  (opt.driver.rating % 1 >= 0.5 ? '½' : '');
+
+    const card = document.createElement('div');
+    card.className = 'ride-option-card' + (idx === 0 ? ' recommended' : '');
+    card.dataset.idx = idx;
+    card.innerHTML = `
+      ${idx === 0 ? '<div class="recommended-badge">⚡ Recommended</div>' : ''}
+      <div class="roc-main">
+        <div class="roc-icon">${opt.icon}</div>
+        <div class="roc-details">
+          <div class="roc-type">${opt.label}</div>
+          <div class="roc-desc">${opt.desc} · ${opt.capacity} seats</div>
+          <div class="roc-driver">
+            <span class="driver-name">👤 ${opt.driver.name}</span>
+            <span class="driver-rating">${stars} ${opt.driver.rating}</span>
+            <span class="driver-car">${opt.driver.car}</span>
+          </div>
+        </div>
+        <div class="roc-fare">
+          <div class="roc-final">₹${opt.final_fare}</div>
+          <div class="roc-eta">⏱ ${opt.driver.eta_min} min</div>
+          <span class="surge-badge ${surgeClass}">${opt.surge_mult}x</span>
+        </div>
+      </div>
+      <div class="roc-actions">
+        <button class="roc-why-btn" onclick="openModal(${idx})">
+          💡 Why this price?
+        </button>
+        <button class="roc-book-btn" onclick="confirmBooking(${idx})">
+          Book ${opt.label}
+        </button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+
+  // Store for modal
+  window._rideData = data;
+
+  panel.classList.remove('hidden');
+  document.getElementById('idle-placeholder').classList.add('hidden');
+}
+
+// ═══════════════════════════════════════════════
+// Modal: Why this price?
+// ═══════════════════════════════════════════════
+function openModal(idx) {
+  const opt = window._rideData.ride_options[idx];
+  activeOption = opt;
+
+  // Fare row
+  document.getElementById('modal-base').textContent    = `₹${opt.base_fare}`;
+  document.getElementById('modal-surge').textContent   = `${opt.surge_mult}x`;
+  document.getElementById('modal-final').textContent   = `₹${opt.final_fare}`;
+
+  // Surge bar (1.0 → 3.5 range)
+  const pct = ((opt.surge_mult - 1.0) / 2.5) * 100;
+  const bar  = document.getElementById('modal-surge-bar');
+  bar.style.width = pct + '%';
+  bar.style.background = opt.surge_mult >= 2.0 ? '#d32f2f' :
+                         opt.surge_mult >= 1.5 ? '#f57c00' : '#10b981';
+
+  // Method badge
+  document.getElementById('modal-method-name').textContent = opt.method;
+  document.getElementById('modal-confidence').textContent  = opt.confidence;
+
+  // Surge reasons
+  const rl = document.getElementById('modal-price-reasons');
+  rl.innerHTML = opt.surge_reasons.map(r =>
+    `<li><span class="reason-icon">▸</span> ${r}</li>`
+  ).join('');
+
+  // Driver card
+  document.getElementById('modal-driver-card').innerHTML = `
+    <div class="mdc-avatar">${opt.driver.name.charAt(0)}</div>
+    <div class="mdc-info">
+      <div class="mdc-name">${opt.driver.name}</div>
+      <div class="mdc-car">${opt.driver.car}</div>
+      <div class="mdc-meta">
+        <span class="mdc-rating">★ ${opt.driver.rating}</span>
+        <span class="mdc-dist">${opt.driver.dist_km} km away</span>
+        <span class="mdc-eta">${opt.driver.eta_min} min ETA</span>
+      </div>
+    </div>
+  `;
+
+  // Driver reasons
+  const dr = document.getElementById('modal-driver-reasons');
+  dr.innerHTML = opt.driver_reasons.map(r =>
+    `<li><span class="reason-icon">▸</span> ${r}</li>`
+  ).join('');
+
+  // Show modal
+  document.getElementById('modal-backdrop').classList.remove('hidden');
+  const modal = document.getElementById('why-modal');
+  modal.classList.remove('hidden');
+  requestAnimationFrame(() => modal.classList.add('modal-open'));
+}
+
+function closeModal() {
+  const modal = document.getElementById('why-modal');
+  modal.classList.remove('modal-open');
+  setTimeout(() => {
+    modal.classList.add('hidden');
+    document.getElementById('modal-backdrop').classList.add('hidden');
+  }, 300);
+}
+
+// ═══════════════════════════════════════════════
+// Book confirmation
+// ═══════════════════════════════════════════════
+function confirmBooking(idx) {
+  const opt = (idx !== undefined && idx !== null)
+    ? window._rideData.ride_options[idx]
+    : activeOption;
+
+  closeModal();
+
+  // Save to localStorage history
+  const rideRecord = {
+    id:         Date.now(),
+    timestamp:  new Date().toISOString(),
+    rideType:   opt.label,
+    icon:       opt.icon,
+    driver:     opt.driver,
+    fare:       opt.final_fare,
+    surge:      opt.surge_mult,
+    pickup:     document.getElementById('pickup-addr').textContent,
+    drop:       document.getElementById('drop-addr').textContent,
+    zone:       window._rideData.zone,
+    dropZone:   window._rideData.drop_zone,
+    distKm:     window._rideData.dist_km,
+    status:     'Completed',
+  };
+  const history = JSON.parse(localStorage.getItem('rideAI_history') || '[]');
+  history.unshift(rideRecord);
+  localStorage.setItem('rideAI_history', JSON.stringify(history.slice(0, 50)));
+
+  // Populate overlay
+  document.getElementById('bo-driver-pill').innerHTML = `
+    <div class="bodp-avatar">${opt.driver.name.charAt(0)}</div>
+    <div class="bodp-info">
+      <div class="bodp-name">${opt.driver.name}</div>
+      <div class="bodp-car">${opt.driver.car} &nbsp;·&nbsp; ★ ${opt.driver.rating}</div>
+    </div>
+    <div class="bodp-eta">${opt.driver.eta_min}<span>min</span></div>
+  `;
+  document.getElementById('bo-details').innerHTML = `
+    <div class="bod-item"><span class="bod-label">Ride</span><span class="bod-val">${opt.icon} ${opt.label}</span></div>
+    <div class="bod-item"><span class="bod-label">Fare</span><span class="bod-val fare-green">₹${opt.final_fare}</span></div>
+    <div class="bod-item"><span class="bod-label">Surge</span><span class="bod-val">${opt.surge_mult}x</span></div>
+    <div class="bod-item"><span class="bod-label">Distance</span><span class="bod-val">${window._rideData.dist_km} km</span></div>
+  `;
+
+  // Spawn confetti particles
+  spawnParticles();
+
+  // Show overlay
+  const overlay = document.getElementById('booking-overlay');
+  overlay.classList.remove('hidden');
+  requestAnimationFrame(() => overlay.classList.add('bo-visible'));
+}
+
+// ═══════════════════════════════════════════════
+// Reset
+// ═══════════════════════════════════════════════
+function resetRide() {
+  pickup = null; drop = null;
+
+  if (pickupMarker) { map.removeLayer(pickupMarker); pickupMarker = null; }
+  if (dropMarker)   { map.removeLayer(dropMarker);   dropMarker   = null; }
+  if (routeLine)    { map.removeLayer(routeLine);     routeLine    = null; }
+  clearDriverMarkers();
+
+  document.getElementById('pickup-addr').textContent = 'Click map to set pickup';
+  document.getElementById('drop-addr').textContent   = 'Click map to set drop';
+  document.getElementById('pickup-card').classList.remove('filled');
+  document.getElementById('drop-card').classList.remove('filled');
+
+  document.getElementById('ride-options-panel').classList.add('hidden');
+  document.getElementById('searching-box').classList.add('hidden');
+  document.getElementById('idle-placeholder').classList.remove('hidden');
+
+  setStep(1);
+  setHint('Click to set Pickup location', 'Tap anywhere on the map');
+  map.setView(mapCenter, 13);
+  
+  // Reload ambient drivers around the center
+  loadAmbientDrivers(mapCenter[0], mapCenter[1]);
+}
+
+// ═══════════════════════════════════════════════
+// UI helpers
+// ═══════════════════════════════════════════════
+function setStep(n) {
+  [1,2,3].forEach(i => {
+    const el = document.getElementById(`step-${i}`);
+    el.classList.toggle('active', i === n);
+    el.classList.toggle('done',   i < n);
+  });
+}
+
+function setHint(title, sub) {
+  document.getElementById('hint-title').textContent = title;
+  document.getElementById('hint-sub').textContent   = sub;
+}
+
+// ═══════════════════════════════════════════════
+// Overlay helpers
+// ═══════════════════════════════════════════════
+function bookAnother() {
+  const overlay = document.getElementById('booking-overlay');
+  overlay.classList.remove('bo-visible');
+  setTimeout(() => overlay.classList.add('hidden'), 400);
+  resetRide();
+}
+
+function goToRides() {
+  window.location.href = '/rides';
+}
+
+function spawnParticles() {
+  const container = document.getElementById('bo-particles');
+  container.innerHTML = '';
+  const colors = ['#10b981', '#34d399', '#6ee7b7', '#a7f3d0', '#fff', '#f0fdf4'];
+  for (let i = 0; i < 40; i++) {
+    const p = document.createElement('div');
+    p.className = 'bo-particle';
+    p.style.cssText = `
+      left: ${Math.random() * 100}%;
+      background: ${colors[Math.floor(Math.random() * colors.length)]};
+      width:  ${4 + Math.random() * 8}px;
+      height: ${4 + Math.random() * 8}px;
+      animation-delay: ${Math.random() * 0.8}s;
+      animation-duration: ${1.5 + Math.random() * 1.5}s;
+      border-radius: ${Math.random() > 0.5 ? '50%' : '2px'};
+    `;
+    container.appendChild(p);
+  }
+}
+
+// ═══════════════════════════════════════════════
+// Initialization
+// ═══════════════════════════════════════════════
+// Load ambient drivers immediately when the map loads
+loadAmbientDrivers(mapCenter[0], mapCenter[1]);
+
+</script>
+{% endblock %}

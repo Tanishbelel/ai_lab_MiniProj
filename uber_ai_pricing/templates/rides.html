@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block page_title %}My Rides{% endblock %}
+{% block page_subtitle %}Your complete ride history — powered by AI dynamic pricing{% endblock %}
+
+{% block content %}
+
+<!-- Stats bar (populated from localStorage) -->
+<div class="kpi-grid" id="rides-kpis" style="margin-bottom:28px;">
+  <div class="card kpi-card">
+    <div class="kpi-icon">🚗</div>
+    <div class="kpi-content">
+      <div class="kpi-label">Total Rides</div>
+      <div class="kpi-value" id="kpi-total">0</div>
+    </div>
+  </div>
+  <div class="card kpi-card">
+    <div class="kpi-icon">💰</div>
+    <div class="kpi-content">
+      <div class="kpi-label">Total Spent</div>
+      <div class="kpi-value" id="kpi-spent">₹0</div>
+    </div>
+  </div>
+  <div class="card kpi-card">
+    <div class="kpi-icon">⚡</div>
+    <div class="kpi-content">
+      <div class="kpi-label">Avg Surge</div>
+      <div class="kpi-value" id="kpi-surge">—</div>
+    </div>
+  </div>
+  <div class="card kpi-card">
+    <div class="kpi-icon">🏆</div>
+    <div class="kpi-content">
+      <div class="kpi-label">Fav Ride Type</div>
+      <div class="kpi-value" id="kpi-fav" style="font-size:1.1rem;">—</div>
+    </div>
+  </div>
+</div>
+
+<!-- Rides list -->
+<div class="card" style="padding:0; overflow:hidden;">
+  <div class="rh-header">
+    <h3>Ride History</h3>
+    <div class="rh-header-right">
+      <span class="rh-count" id="rh-count">0 rides</span>
+      <button class="rh-clear-btn" onclick="clearHistory()">Clear All</button>
+    </div>
+  </div>
+
+  <!-- Empty state -->
+  <div class="rh-empty hidden" id="rh-empty">
+    <div class="rhe-icon">🛣️</div>
+    <h4>No rides yet</h4>
+    <p>Book your first AI-matched ride to see your history here.</p>
+    <a href="/ride" class="btn btn-primary" style="display:inline-flex;margin-top:16px;">Book a Ride →</a>
+  </div>
+
+  <!-- Ride cards container -->
+  <div id="rh-list"></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ═══════════════════════════════════════════════
+// Load and render ride history from localStorage
+// ═══════════════════════════════════════════════
+function loadHistory() {
+  const rides = JSON.parse(localStorage.getItem('rideAI_history') || '[]');
+  const list  = document.getElementById('rh-list');
+  const empty = document.getElementById('rh-empty');
+
+  // Update count
+  document.getElementById('rh-count').textContent = `${rides.length} ride${rides.length !== 1 ? 's' : ''}`;
+
+  // KPIs
+  document.getElementById('kpi-total').textContent = rides.length;
+  if (rides.length > 0) {
+    const total  = rides.reduce((s, r) => s + r.fare, 0);
+    const avgSurge = rides.reduce((s, r) => s + r.surge, 0) / rides.length;
+    const typeCount = {};
+    rides.forEach(r => typeCount[r.rideType] = (typeCount[r.rideType] || 0) + 1);
+    const favType = Object.entries(typeCount).sort((a, b) => b[1] - a[1])[0][0];
+
+    document.getElementById('kpi-spent').textContent = `₹${total}`;
+    document.getElementById('kpi-surge').textContent = avgSurge.toFixed(2) + 'x';
+    document.getElementById('kpi-fav').textContent   = favType;
+  }
+
+  // Empty state
+  if (rides.length === 0) {
+    empty.classList.remove('hidden');
+    list.innerHTML = '';
+    return;
+  }
+  empty.classList.add('hidden');
+
+  // Render cards
+  list.innerHTML = rides.map((r, i) => {
+    const dt      = new Date(r.timestamp);
+    const dateStr = dt.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+    const timeStr = dt.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit' });
+    const surgeClass = r.surge >= 2.0 ? 'surge-high' : r.surge >= 1.5 ? 'surge-med' : 'surge-low';
+    const isLast = i === rides.length - 1;
+
+    return `
+      <div class="rh-card${isLast ? ' rh-card-last' : ''}">
+        <!-- Left: ride type icon + timeline dot -->
+        <div class="rhc-left">
+          <div class="rhc-icon">${r.icon}</div>
+          ${!isLast ? '<div class="rhc-timeline-line"></div>' : ''}
+        </div>
+
+        <!-- Middle: route & driver info -->
+        <div class="rhc-body">
+          <div class="rhc-top">
+            <span class="rhc-type">${r.rideType}</span>
+            <span class="rhc-date">${dateStr} · ${timeStr}</span>
+          </div>
+
+          <div class="rhc-route">
+            <div class="rhc-location">
+              <span class="rhc-dot rhc-pickup-dot"></span>
+              <span class="rhc-loc-text pickup-text">${r.pickup}</span>
+            </div>
+            <div class="rhc-loc-connector"></div>
+            <div class="rhc-location">
+              <span class="rhc-dot rhc-drop-dot"></span>
+              <span class="rhc-loc-text">${r.drop}</span>
+            </div>
+          </div>
+
+          <div class="rhc-meta">
+            <span class="rhc-driver">👤 ${r.driver.name} · ${r.driver.car}</span>
+            <span class="rhc-dist">${r.distKm} km</span>
+          </div>
+        </div>
+
+        <!-- Right: fare + badges -->
+        <div class="rhc-right">
+          <div class="rhc-fare">₹${r.fare}</div>
+          <span class="surge-badge ${surgeClass}">${r.surge}x surge</span>
+          <span class="rhc-status completed">✓ Completed</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function clearHistory() {
+  if (!confirm('Clear all ride history? This cannot be undone.')) return;
+  localStorage.removeItem('rideAI_history');
+  loadHistory();
+}
+
+// Run on load
+document.addEventListener('DOMContentLoaded', loadHistory);
+</script>
+{% endblock %}

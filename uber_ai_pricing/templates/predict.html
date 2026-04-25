@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+
+{% block page_title %}Predict Fare{% endblock %}
+{% block page_subtitle %}Live test the Machine Learning Pricing Engine{% endblock %}
+
+{% block content %}
+<div class="split-layout">
+  <!-- ── Left: Input Form ─────────────────────── -->
+  <div class="card form-card">
+    <h3 class="card-title">Ride Parameters</h3>
+    <p class="card-desc">Enter environmental and demand parameters to see how the AI adjusts the fare.</p>
+    
+    <form id="prediction-form" class="predict-form">
+      <div class="form-group">
+        <label for="zone">Drop/Pickup Zone</label>
+        <select id="zone" name="zone" class="form-control">
+          {% for z in zones %}
+            <option value="{{ z }}">{{ z }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group half">
+          <label for="hour">Hour of Day (0-23)</label>
+          <input type="number" id="hour" name="hour" min="0" max="23" value="{{ current_hour }}" class="form-control" />
+        </div>
+        <div class="form-group half">
+          <label for="weather">Weather Condition</label>
+          <select id="weather" name="weather" class="form-control">
+            {% for w in weather_options %}
+              <option value="{{ w }}">{{ w }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group half">
+          <label for="demand_count">Current Demand</label>
+          <input type="number" id="demand_count" name="demand_count" min="0" value="80" class="form-control" />
+        </div>
+        <div class="form-group half">
+          <label for="driver_count">Available Drivers</label>
+          <input type="number" id="driver_count" name="driver_count" min="0" value="40" class="form-control" />
+        </div>
+      </div>
+
+      <div class="form-group checkbox-group">
+        <label class="custom-checkbox">
+          <input type="checkbox" id="event_nearby" name="event_nearby" value="1" />
+          <span class="checkmark"></span>
+          Major Event Nearby (e.g. Concert, Match)
+        </label>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block mt-3" id="predict-btn">
+        <span class="btn-text">Predict Surge Fare</span>
+        <div class="spinner" id="btn-spinner"></div>
+      </button>
+    </form>
+  </div>
+
+  <!-- ── Right: Results Area ─────────────────────── -->
+  <div class="results-area">
+    
+    <div class="card result-card empty-state" id="result-empty">
+      <div class="empty-icon">🧠</div>
+      <h4>Awaiting Parameters</h4>
+      <p>Submit the form to generate a live AI fare prediction.</p>
+    </div>
+
+    <div class="card result-card result-active hidden" id="result-active">
+      <div class="result-header">
+        <h3>Fare Prediction</h3>
+        <span class="badge badge-success" id="res-method"></span>
+      </div>
+      
+      <div class="fare-comparison">
+        <div class="fare-box base">
+          <span class="fare-label">Standard Fare</span>
+          <span class="fare-val">₹<span id="res-base"></span></span>
+        </div>
+        <div class="fare-box arrow"><span>→</span></div>
+        <div class="fare-box final">
+          <span class="fare-label">Surge Fare</span>
+          <span class="fare-val highlight">₹<span id="res-final"></span></span>
+        </div>
+      </div>
+
+      <div class="surge-display">
+        <div class="surge-circle" id="res-surge-circle">
+          <span class="surge-val" id="res-surge"></span><span class="surge-x">x</span>
+        </div>
+        <div class="surge-context text-center mt-2" style="font-weight: 500;">
+          Multiplier
+        </div>
+      </div>
+
+      <div class="reasons-box">
+        <h4>AI Decision Factors</h4>
+        <ul id="res-reasons" class="reasons-list"></ul>
+      </div>
+    </div>
+    
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const form = document.getElementById('prediction-form');
+  const btn = document.getElementById('predict-btn');
+  const spinner = document.getElementById('btn-spinner');
+  const btnText = document.querySelector('.btn-text');
+  
+  const resEmpty = document.getElementById('result-empty');
+  const resActive = document.getElementById('result-active');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    // UI State Loading
+    btnText.style.opacity = '0';
+    spinner.style.display = 'block';
+    btn.disabled = true;
+
+    const data = {
+      zone: document.getElementById('zone').value,
+      hour: document.getElementById('hour').value,
+      weather: document.getElementById('weather').value,
+      demand_count: document.getElementById('demand_count').value,
+      driver_count: document.getElementById('driver_count').value,
+      event_nearby: document.getElementById('event_nearby').checked ? 1 : 0
+    };
+
+    try {
+      const response = await fetch('/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      
+      const result = await response.json();
+      
+      // Update UI
+      document.getElementById('res-base').innerText = result.base_fare;
+      document.getElementById('res-final').innerText = result.final_fare;
+      document.getElementById('res-surge').innerText = result.surge_mult;
+      document.getElementById('res-method').innerText = result.method;
+      
+      const surgeCircle = document.getElementById('res-surge-circle');
+      if (result.surge_mult >= 2.0) {
+        surgeCircle.style.borderColor = '#d32f2f';
+        surgeCircle.style.color = '#d32f2f';
+      } else if (result.surge_mult >= 1.5) {
+        surgeCircle.style.borderColor = '#f57c00';
+        surgeCircle.style.color = '#f57c00';
+      } else {
+        surgeCircle.style.borderColor = '#10b981';
+        surgeCircle.style.color = '#10b981';
+      }
+      
+      const reasonsList = document.getElementById('res-reasons');
+      reasonsList.innerHTML = '';
+      result.reasons.forEach(r => {
+        const li = document.createElement('li');
+        li.innerText = r;
+        reasonsList.appendChild(li);
+      });
+
+      // Switch views
+      resEmpty.classList.add('hidden');
+      resActive.classList.remove('hidden');
+
+    } catch (err) {
+      console.error(err);
+      alert("Error predicting fare");
+    } finally {
+      // Revert UI State
+      btnText.style.opacity = '1';
+      spinner.style.display = 'none';
+      btn.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

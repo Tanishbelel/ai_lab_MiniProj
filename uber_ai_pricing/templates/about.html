@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block page_title %}About the Case Study{% endblock %}
+{% block page_subtitle %}Methodology & Architecture Overview{% endblock %}
+
+{% block content %}
+<div class="card article-card mb-4">
+  <h2 class="mb-3">Overview</h2>
+  <p>
+    This project is an AI-powered case study demonstrating exactly how ride-hailing platforms like Uber use Machine Learning to balance supply and demand through <strong>Dynamic (Surge) Pricing</strong>.
+  </p>
+  <p>
+    It showcases a complete pipeline: generating synthetic telemetry, training an ML model, and serving real-time predictions via a robust, highly-visual web dashboard.
+  </p>
+</div>
+
+<div class="grid-2">
+  <div class="card article-card">
+    <h3>🧠 AI Concepts Used</h3>
+    <ul>
+      <li><strong>Predictive Modeling:</strong> Uses a Decision Tree Regressor to learn complex non-linear relationships between demand, supply, time, and weather.</li>
+      <li><strong>Feature Engineering:</strong> Converting raw categorical data (weather, zones) into encoded representations that the ML model can mathematically process.</li>
+      <li><strong>Optimization:</strong> The system automatically flags "Oversupplied" vs "High Demand" zones to recommend intelligent driver geographic relocations.</li>
+    </ul>
+  </div>
+
+  <div class="card article-card">
+    <h3>📈 How Dynamic Pricing Works</h3>
+    <ol>
+      <li><strong>Data Collection:</strong> Real-time tracking of rider app opens (demand) vs available cars (supply) in a specific geofence (zone).</li>
+      <li><strong>Ratio Analysis:</strong> Computing the Demand/Supply ratio. Ratios > 1.0 indicate supply shortage.</li>
+      <li><strong>Surge Calculation:</strong> The AI applies a multiplier > 1.0. This achieves two things:
+        <ul style="margin-top: 8px;">
+          <li><em>Encourages Supply:</em> Higher payouts pull drivers into the hot zone.</li>
+          <li><em>Controls Demand:</em> Price-sensitive riders may wait, naturally lowering immediate demand.</li>
+        </ul>
+      </li>
+    </ol>
+  </div>
+</div>
+
+<div class="card article-card mt-4">
+  <h3>Advantages vs Limitations</h3>
+  <div class="grid-2 mt-3 text-sm">
+    <div style="background: #f0fdf4; padding: 16px; border-radius: 8px; border-left: 4px solid #10b981;">
+      <h4 style="color: #047857; margin-bottom: 8px;">Advantages</h4>
+      <ul style="margin: 0; padding-left: 20px; color: #065f46;">
+        <li>Ensures reliability: Those who urgently need a ride can always get one.</li>
+        <li>Maximizes efficiency of driver utilization (minimizes idle time).</li>
+        <li>Automated market balancing without human dispatchers.</li>
+      </ul>
+    </div>
+    <div style="background: #fef2f2; padding: 16px; border-radius: 8px; border-left: 4px solid #ef4444;">
+      <h4 style="color: #b91c1c; margin-bottom: 8px;">Limitations</h4>
+      <ul style="margin: 0; padding-left: 20px; color: #991b1b;">
+        <li>Can lead to customer frustration during emergencies or severe weather.</li>
+        <li>Model can be fooled by sudden anomalies (e.g. cellular network outages).</li>
+        <li>"Edge of Geofence" problem: drivers wait exactly on the border of a surge zone.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
